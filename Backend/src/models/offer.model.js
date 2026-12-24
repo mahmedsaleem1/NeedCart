@@ -17,11 +17,14 @@ const offerSchema = new Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'accepted', 'rejected'],
+    enum: ['pending', 'accepted', 'rejected', 'withdrawn'],
     default: 'pending'
   },
 }, {
   timestamps : true,
 });
+
+offerSchema.index({ senderId: 1, createdAt: -1 });
+offerSchema.index({ postId: 1, createdAt: -1 });
 
 export const Offer = mongoose.model('Offer', offerSchema);

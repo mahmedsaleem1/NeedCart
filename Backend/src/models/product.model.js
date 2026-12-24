@@ -35,4 +35,7 @@ const productSchema = new Schema({
   timestamps : true,
 });
 
+productSchema.index({ category: 1, price: 1, availableStock: 1, createdAt: -1 });
+productSchema.index({ sellerId: 1, createdAt: -1 });
+
 export const Product = mongoose.model('Product', productSchema);

@@ -12,5 +12,9 @@ import {Transaction} from './transaction.model.js';
 import {Wishlist} from './wishlist.model.js';
 import {EscrowPayout} from './escrow.model.js';
 import {OTP} from './otp.model.js';
+import {Cart} from './cart.model.js';
+import {Checkout} from './checkout.model.js';
+import {SupportTicket} from './support-ticket.model.js';
+import {OrderCase} from './order-case.model.js';
 
-export { Admin, Buyer, Seller, Comment, Like, Offer, Post, Order, Product, Review, Transaction, Wishlist, EscrowPayout, OTP };
+export { Admin, Buyer, Seller, Comment, Like, Offer, Post, Order, Product, Review, Transaction, Wishlist, EscrowPayout, OTP, Cart, Checkout, SupportTicket, OrderCase };

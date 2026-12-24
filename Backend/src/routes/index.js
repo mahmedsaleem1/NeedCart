@@ -14,6 +14,9 @@ import sellerDashboardRouter from './seller-dashboard.route.js'
 import buyerDashboardRouter from './buyer-dashboard.route.js'
 import orderRouter from './order.route.js'
 import chatbotRouter from './chatbot.route.js'
+import cartRouter from './cart.route.js'
+import profileRouter from './profile.route.js'
+import supportRouter from './support.route.js'
 
 export {
     authRouter,
@@ -31,5 +34,8 @@ export {
     sellerDashboardRouter,
     buyerDashboardRouter,
     orderRouter,
-    chatbotRouter
+    chatbotRouter,
+    cartRouter,
+    profileRouter,
+    supportRouter
 }

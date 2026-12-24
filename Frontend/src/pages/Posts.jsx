@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { motion } from 'framer-motion';
@@ -14,21 +14,29 @@ export default function Posts() {
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all'); // all, open, closed
+  const [minBudget, setMinBudget] = useState('');
+  const [maxBudget, setMaxBudget] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const limit = 10;
 
   const { role, isAuthenticated } = useSelector((state) => state.auth);
 
-  useEffect(() => {
-    fetchPosts();
-  }, []);
-
-  const fetchPosts = async () => {
+  const fetchPosts = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await fetch(`${import.meta.env.VITE_URL}/post/all`);
+      setError('');
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (searchTerm.trim()) params.set('search', searchTerm.trim());
+      if (filterStatus !== 'all') params.set('status', filterStatus);
+      if (minBudget !== '') params.set('minBudget', minBudget);
+      if (maxBudget !== '') params.set('maxBudget', maxBudget);
+      const response = await fetch(`${import.meta.env.VITE_URL}/post/all?${params}`);
       const result = await response.json();
 
       if (response.ok) {
         setPosts(result.data.posts || []);
+        setTotal(result.data.total || 0);
       } else {
         setError(result.message || 'Failed to fetch posts');
       }
@@ -37,18 +45,12 @@ export default function Posts() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, limit, searchTerm, filterStatus, minBudget, maxBudget]);
 
-  const filteredPosts = posts.filter((post) => {
-    const matchesSearch =
-      post.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      post.description?.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesStatus = 
-      filterStatus === 'all' || post.status === filterStatus;
-
-    return matchesSearch && matchesStatus;
-  });
+  useEffect(() => {
+    const timer = setTimeout(fetchPosts, 250);
+    return () => clearTimeout(timer);
+  }, [fetchPosts]);
 
   return (
     <>
@@ -89,7 +91,7 @@ export default function Posts() {
                     type="text"
                     placeholder="Search posts..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                     className="w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-600 transition-all"
                   />
                 </div>
@@ -100,13 +102,15 @@ export default function Posts() {
                 <Filter size={20} className="text-gray-600 dark:text-gray-300" />
                 <select
                   value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
+                  onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }}
                   className="px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-600 transition-all"
                 >
                   <option value="all">All Posts</option>
                   <option value="open">Open</option>
                   <option value="closed">Closed</option>
                 </select>
+                <input aria-label="Minimum budget" type="number" min="0" placeholder="Min PKR" value={minBudget} onChange={(e) => { setMinBudget(e.target.value); setPage(1); }} className="w-28 px-3 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl" />
+                <input aria-label="Maximum budget" type="number" min="0" placeholder="Max PKR" value={maxBudget} onChange={(e) => { setMaxBudget(e.target.value); setPage(1); }} className="w-28 px-3 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl" />
 
                 {/* Create Post Button (Buyers Only) */}
                 {isAuthenticated && role === 'buyer' && (
@@ -140,14 +144,14 @@ export default function Posts() {
                 Try Again
               </button>
             </div>
-          ) : filteredPosts.length === 0 ? (
+          ) : posts.length === 0 ? (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="text-center py-20"
             >
               <p className="text-gray-500 dark:text-gray-400 text-xl">
-                {searchTerm || filterStatus !== 'all'
+                {searchTerm || filterStatus !== 'all' || minBudget || maxBudget
                   ? 'No posts found matching your criteria'
                   : 'No posts available yet'}
               </p>
@@ -169,7 +173,7 @@ export default function Posts() {
               transition={{ delay: 0.3 }}
               className="flex flex-col items-center"
             >
-              {filteredPosts.map((post, index) => (
+              {posts.map((post, index) => (
                 <motion.div
                   key={post._id}
                   initial={{ opacity: 0, y: 20 }}
@@ -181,6 +185,13 @@ export default function Posts() {
                 </motion.div>
               ))}
             </motion.div>
+          )}
+          {!loading && total > limit && (
+            <div className="flex justify-center items-center gap-4 mt-8">
+              <button disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="px-5 py-2 rounded-lg bg-emerald-600 text-white disabled:opacity-40">Previous</button>
+              <span className="text-gray-600 dark:text-gray-300">Page {page} of {Math.ceil(total / limit)}</span>
+              <button disabled={page >= Math.ceil(total / limit)} onClick={() => setPage((value) => value + 1)} className="px-5 py-2 rounded-lg bg-emerald-600 text-white disabled:opacity-40">Next</button>
+            </div>
           )}
         </div>
       </div>

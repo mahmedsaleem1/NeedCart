@@ -25,6 +25,12 @@ const orderSchema = new Schema({
     ref: 'Transaction',
     required: true
   },
+  checkoutId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Checkout',
+    default: null,
+    index: true
+  },
   productId: {
     type: Schema.Types.ObjectId,
     ref: 'Product',

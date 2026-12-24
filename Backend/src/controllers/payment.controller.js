@@ -2,6 +2,9 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { stripe } from '../config/stripe.js';
 import { Buyer, Order, Offer } from '../models/index.js';
+import { settleStripeSession } from '../services/checkout.service.js';
+import { asyncHandler } from '../utills/asyncHandler.js';
+import { finalizeStripeRefund } from '../services/refund.service.js';
 
 export const createCheckoutSession_INTERNAL = async (uid, orderId) => {
   const buyer = await Buyer.findOne({ firebaseUID: uid });
@@ -46,6 +49,7 @@ export const createCheckoutSession_INTERNAL = async (uid, orderId) => {
         quantity: order.quantity || 1,
       },
     ],
+    expires_at: Math.floor((Date.now() + 30 * 60 * 1000) / 1000),
     metadata: {
       orderId: order._id.toString(),
       buyerId: buyer._id.toString(),
@@ -54,9 +58,26 @@ export const createCheckoutSession_INTERNAL = async (uid, orderId) => {
       postId: order.postId?._id?.toString() || '',
       productId: order.productId?._id?.toString() || '',
     },
-    success_url: `${process.env.LOCAL_URL}/item/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${process.env.LOCAL_URL}/item/cancel?session_id={CHECKOUT_SESSION_ID}`,
+    success_url: `${(process.env.LOCAL_URL || 'http://localhost:8000').replace(/\/$/, '')}/item/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${(process.env.LOCAL_URL || 'http://localhost:8000').replace(/\/$/, '')}/item/cancel?session_id={CHECKOUT_SESSION_ID}`,
   });
 
   return session; // Return the raw Stripe session object
 };
+
+export const stripeWebhook = asyncHandler(async (req, res) => {
+  const signature = req.headers['stripe-signature'];
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, signature, process.env.STRIPE_WEBHOOK_SECRET);
+  } catch (error) {
+    return res.status(400).send(`Invalid Stripe webhook signature: ${error.message}`);
+  }
+
+  if (['checkout.session.completed', 'checkout.session.async_payment_failed', 'checkout.session.expired'].includes(event.type)) {
+    await settleStripeSession(event.data.object, event.type);
+  } else if (event.type === 'refund.updated') {
+    await finalizeStripeRefund(event.data.object);
+  }
+  return res.status(200).json(new apiResponse(200, { received: true }, 'Stripe event processed'));
+});

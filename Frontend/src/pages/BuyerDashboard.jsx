@@ -302,7 +302,8 @@ export default function BuyerDashboard() {
                       </button>
                     </div>
                     <OrdersList 
-                      orders={orders?.slice(0, 3) || []} 
+                      orders={orders || []}
+                      limit={3}
                       loading={loading}
                     />
                   </div>

@@ -1,9 +1,8 @@
 import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
-import { asyncHandler } from '../utills/asyncHandler.js';
 import { createCheckoutSession_INTERNAL } from '../controllers/payment.controller.js';
-import { createTransaction_INTERNAL, updateTransactionStatus_INTERNAL } from '../controllers/transaction.controller.js';
-import { createOrder_INTERNAL, updateOrderStatus_INTERNAL } from '../controllers/order.controller.js';
+import { createTransaction_INTERNAL } from '../controllers/transaction.controller.js';
+import { createOrder_INTERNAL } from '../controllers/order.controller.js';
 
 export const performTOP = async (req, res) => { 
     // TOP Update: Transaction -> Order -> Payment -> Update
@@ -41,23 +40,3 @@ export const performTOP = async (req, res) => {
         throw new apiError(error.statusCode, error.message);
     }
 };
-
-export const updateTOPStatus = asyncHandler(async (req, res) => {
-    try {
-        const paymentStatus = req.query.status; // "paid", "unpaid", etc.
-        const orderId = req.params.orderId;
-
-        // U- Update of transaction status based on payment result
-        if (paymentStatus === 'paid') {
-            await updateTransactionStatus_INTERNAL(orderId, 'paid');
-            await updateOrderStatus_INTERNAL(orderId, 'confirmed')
-        }
-        else {
-            await updateTransactionStatus_INTERNAL(orderId, 'failed');
-            await updateOrderStatus_INTERNAL(orderId, 'cancelled')
-        }
-        res.status(200).json(new apiResponse(200, {}, 'Transaction status updated successfully based on payment result.'));
-    } catch (error) {
-        throw new apiError(error.statusCode, error.message);
-    }
-});

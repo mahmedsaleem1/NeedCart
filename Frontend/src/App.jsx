@@ -29,6 +29,11 @@ import {
 } from './pages/index.js'
 import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
 import ChatBot from './components/ChatBot';
+import CartPage from './pages/CartPage';
+import MyOffers from './pages/MyOffers';
+import ProfileSettings from './pages/ProfileSettings';
+import SupportCenter from './pages/SupportCenter';
+import AdminSupport from './pages/Admin/AdminSupport';
 
 function App() {
 
@@ -45,13 +50,19 @@ function App() {
           <Route path="/posts" element={<Posts />} />
           <Route path="/post/:postId" element={<Post />} />
           <Route path="/create-post" element={<CreatePostPage />} />
+          <Route path="/edit-post/:postId" element={<CreatePostPage />} />
 
           {/* Product Routes */}
           <Route path="/products" element={<Products />} />
           <Route path="/product/:productId" element={<Product />} />
           <Route path="/add-product" element={<AddProductPage />} />
+          <Route path="/edit-product/:productId" element={<AddProductPage />} />
           <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/my-products" element={<MyProducts />} />
+          <Route path="/seller/offers" element={<MyOffers />} />
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/profile" element={<ProfileSettings />} />
+          <Route path="/support" element={<SupportCenter />} />
 
           {/* Seller Dashboard Route */}
           <Route path="/seller" element={<SellerDashboard />} />
@@ -70,6 +81,7 @@ function App() {
             <Route path="payments" element={<PaymentManagement />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="transactions" element={<TransactionManagement />} />
+            <Route path="support" element={<AdminSupport />} />
           </Route>
 
           {/* 404 Not Found - Catch all route (must be last) */}

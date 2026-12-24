@@ -209,6 +209,37 @@ export default function Product() {
     setShowPaymentModal(true);
   };
 
+  const handleAddToCart = async () => {
+    if (!isAuthenticated) {
+      navigate("/login");
+      return;
+    }
+    if (role !== "buyer") {
+      alert("Only buyers can add products to a cart");
+      return;
+    }
+    if (quantity > product.availableStock) {
+      alert("Not enough stock available");
+      return;
+    }
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch(`${import.meta.env.VITE_URL}/cart/items/${productId}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ quantity })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Could not add product to cart");
+      alert("Added to your cart");
+    } catch (error) {
+      alert(error.message);
+    }
+  };
+
   const handlePurchase = async () => {
     if (!address.trim()) {
       alert("Please enter a delivery address");
@@ -292,6 +323,10 @@ export default function Product() {
 
   const handleReviewDeleted = (reviewId) => {
     setReviews(reviews.filter((r) => r._id !== reviewId));
+  };
+
+  const handleReviewUpdated = (updatedReview) => {
+    setReviews((current) => current.map((review) => review._id === updatedReview._id ? updatedReview : review));
   };
 
   const averageRating =
@@ -473,16 +508,27 @@ export default function Product() {
 
                 {/* Action Buttons */}
                 {isAuthenticated && role === "buyer" && (
-                  <div className="flex gap-4">
+                  <div className="flex flex-wrap gap-3">
                     <motion.button
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={handleBuyNow}
                       disabled={product.availableStock === 0}
-                      className="flex-1 bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold py-4 rounded-xl shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                      className="flex-1 min-w-[130px] bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold py-4 rounded-xl shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                     >
                       <ShoppingCart size={20} />
                       Buy Now
+                    </motion.button>
+
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={handleAddToCart}
+                      disabled={product.availableStock === 0}
+                      className="flex-1 min-w-[150px] bg-white dark:bg-gray-700 border-2 border-emerald-600 text-emerald-700 dark:text-emerald-300 font-bold py-4 rounded-xl hover:bg-emerald-50 dark:hover:bg-gray-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      <ShoppingCart size={20} />
+                      Add to Cart
                     </motion.button>
 
                     <motion.button
@@ -542,6 +588,7 @@ export default function Product() {
                     key={review._id}
                     review={review}
                     onDelete={handleReviewDeleted}
+                    onUpdate={handleReviewUpdated}
                   />
                 ))}
               </div>

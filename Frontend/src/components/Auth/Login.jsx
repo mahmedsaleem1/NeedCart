@@ -36,33 +36,18 @@ export default function LoginForm() {
 
       const userData = await user.json();
       
-      if (userData && userData.data.user.email === import.meta.env.VITE_ADMIN_EMAIL) {
-        const serializableUserData = {
-            uid: userData.data.user.uid,
-            email: userData.data.user.email,
-            displayName: userData.data.user.displayName,
-            photoURL: userData.data.user.photoURL,
-            role: 'admin'
-        };
-        dispatch(login(serializableUserData));
-        alert("Admin login successful.");
-        navigate("/admin/dashboard");
-        return userData;
-      }
-
-      else if (userData) { 
-        const serializableUserData = {
-            uid: userData.data.user.uid, // Store Firebase UID
-            email: userData.data.user.email,
-            displayName: userData.data.user.displayName,
-            photoURL: userData.data.user.photoURL,
-            role: userData.data.role
-        };
-
-        dispatch(login(serializableUserData));        
-        navigate("/");
-        return userData
+      if (!user.ok) throw new Error(userData.message || "Login failed");
+      const serializableUserData = {
+        uid: userData.data.user.uid,
+        email: userData.data.user.email,
+        displayName: userData.data.user.displayName,
+        photoURL: userData.data.user.photoURL,
+        role: userData.data.role
       };
+
+      dispatch(login(serializableUserData));
+      navigate(userData.data.role === "admin" ? "/admin/dashboard" : "/");
+      return userData;
 
     } catch (err) {
       alert(err.message);

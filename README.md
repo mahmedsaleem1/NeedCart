@@ -438,6 +438,8 @@ CLOUDINARY_API_SECRET=your-api-secret
 
 # Stripe
 STRIPE_SECRET_KEY=sk_test_your_stripe_secret_key
+# Configure a Stripe webhook for POST /payment/stripe/webhook and set its signing secret:
+STRIPE_WEBHOOK_SECRET=whsec_your_webhook_signing_secret
 
 # Gmail SMTP (for OTP emails)
 GMAIL_EMAIL_ADDRESS=your-email@gmail.com
@@ -592,6 +594,22 @@ npm run preview
 | GET | `/users` | Get all users | Yes (Admin) |
 | PUT | `/seller/:id/verify` | Verify seller | Yes (Admin) |
 | DELETE | `/user/:id` | Delete user | Yes (Admin) |
+
+### Marketplace management and buyer workflows
+
+The following authenticated endpoints support the new product, post, offer, and review management screens:
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/product/mine` | List the signed-in seller's products |
+| PATCH | `/product/:prodId` | Update an owned product |
+| GET | `/post/all` | Search/filter posts with pagination query parameters |
+| PATCH | `/post/update/:postId` | Update an owned buyer post |
+| GET | `/offer/mine` | List the signed-in seller's offers |
+| PATCH / DELETE | `/offer/:offerId` | Update or withdraw a pending offer |
+| PATCH | `/review/:reviewId` | Edit an authored review |
+
+Cart, profile, order-case, and customer-support endpoints are mounted under `/cart`, `/profile`, and `/support`. Cart checkout accepts an `Idempotency-Key` header and uses server-verified prices and stock. Stripe checkout status is confirmed by the signed webhook; configure Stripe to send `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_failed`, and `refund.updated` events to `POST /payment/stripe/webhook`. Keep `STRIPE_WEBHOOK_SECRET` private and use the signing secret from the matching Stripe endpoint/environment.
 
 ---
 

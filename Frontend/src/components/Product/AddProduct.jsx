@@ -1,12 +1,38 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { auth } from "../../config/firebase/firebase";
 import { motion } from "framer-motion";
 
 const AddProduct = () => {
-  const { register, handleSubmit, reset } = useForm();
+  const { productId } = useParams();
+  const navigate = useNavigate();
+  const { register, handleSubmit, reset } = useForm({
+    defaultValues: { title: "", description: "", category: "", price: "", availableStock: 1 }
+  });
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!productId) return;
+    let active = true;
+    fetch(`${import.meta.env.VITE_URL}/product/getOne/${productId}`)
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "Failed to load product");
+        if (active) reset({
+          title: result.data.title,
+          description: result.data.description,
+          category: result.data.category,
+          price: result.data.price,
+          availableStock: result.data.availableStock
+        });
+      })
+      .catch((error) => {
+        if (active) setMessage(error.message);
+      });
+    return () => { active = false; };
+  }, [productId, reset]);
 
   const categories = [
     "Electronics",
@@ -20,6 +46,10 @@ const AddProduct = () => {
   ];
 
   const onSubmit = async (data) => {
+    if (!auth.currentUser) {
+      setMessage("Please log in to continue.");
+      return;
+    }
     const token = await auth.currentUser.getIdToken();
 
     setLoading(true);
@@ -32,12 +62,13 @@ const AddProduct = () => {
       formData.append("category", data.category);
       formData.append("price", data.price);
       formData.append("availableStock", data.availableStock);
-      formData.append("image", data.image[0]);
+      if (data.image?.[0]) formData.append("image", data.image[0]);
+      if (!productId && !data.image?.[0]) throw new Error("Please choose a product image.");
 
       const response = await fetch(
-        `${import.meta.env.VITE_URL}/product/add`,
+        `${import.meta.env.VITE_URL}${productId ? `/product/${productId}` : "/product/add"}`,
         {
-          method: "POST",
+          method: productId ? "PATCH" : "POST",
           headers: {
             Authorization: `Bearer ${token}`,
           },
@@ -70,8 +101,12 @@ const AddProduct = () => {
         throw new Error(errorMessage);
       }
 
-      setMessage(result.message || "Product added successfully! ✓");
-      reset();
+      if (productId) {
+        navigate("/my-products");
+      } else {
+        setMessage(result.message || "Product added successfully! ✓");
+        reset();
+      }
     } catch (error) {
       setMessage(error.message || "An unexpected error occurred. Please try again.");
     } finally {
@@ -91,7 +126,7 @@ const AddProduct = () => {
           className="text-4xl font-extrabold text-emerald-600 mb-6 text-center"
           style={{ fontFamily: "'Lemon Milk', sans-serif" }}
         >
-          Add New Product
+          {productId ? "Edit Product" : "Add New Product"}
         </h2>
 
         {message && (
@@ -149,7 +184,7 @@ const AddProduct = () => {
             type="number"
             placeholder="Available Stock"
             {...register("availableStock")}
-            min="1"
+            min={productId ? "0" : "1"}
             className="p-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-400 dark:bg-gray-700 dark:text-white"
             required
           />
@@ -159,7 +194,7 @@ const AddProduct = () => {
             {...register("image")}
             accept="image/*"
             className="p-3 border border-gray-200 dark:border-gray-600 rounded-xl cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:bg-gray-700 dark:text-white"
-            required
+            required={!productId}
           />
 
           <motion.button
@@ -169,7 +204,7 @@ const AddProduct = () => {
             disabled={loading}
             className="bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-semibold py-3 rounded-xl shadow-lg hover:shadow-2xl transition-all disabled:opacity-50"
           >
-            {loading ? "Adding Product..." : "Add Product"}
+            {loading ? (productId ? "Saving..." : "Adding Product...") : (productId ? "Save Changes" : "Add Product")}
           </motion.button>
         </form>
       </motion.div>

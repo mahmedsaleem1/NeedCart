@@ -1,13 +1,20 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { logout } from "../../store/auth.slice.js";
+import { auth } from "../../config/firebase/firebase";
 
 const Navbar = () => {
-  const { isAuthenticated, role, user } = useSelector((state) => state.auth);
+  const { isAuthenticated, role } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await auth.signOut();
+    } catch (error) {
+      console.error("Logout error:", error);
+      return;
+    }
     dispatch(logout());
     navigate("/");
   };
@@ -32,6 +39,14 @@ const Navbar = () => {
 
         {/* Navigation Links */}
         <nav className="hidden md:flex items-center space-x-4">
+          {isAuthenticated && role === "buyer" && (
+            <Link
+              to="/cart"
+              className="px-5 py-2.5 bg-white/10 hover:bg-white/20 rounded-xl text-white font-semibold transition-all border border-white/30"
+            >
+              Cart
+            </Link>
+          )}
           <Link
             to="/posts"
             className="group relative px-6 py-2.5 bg-white/10 hover:bg-white/20 rounded-xl text-white font-semibold transition-all duration-300 border border-white/30 hover:border-white hover:shadow-lg hover:shadow-white/30 hover:scale-105"
@@ -89,6 +104,18 @@ const Navbar = () => {
                   </span>
                 </button>
                 <div className="absolute right-0 mt-2 w-48 bg-gradient-to-br from-emerald-600/95 to-emerald-500/95 backdrop-blur-md rounded-xl shadow-2xl border border-emerald-300/30 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 overflow-hidden">
+                  <Link
+                    to="/profile"
+                    className="block w-full text-left px-5 py-3 text-white hover:bg-white/20 transition-all duration-200"
+                  >
+                    Profile Settings
+                  </Link>
+                  <Link
+                    to={role === "admin" ? "/admin/support" : "/support"}
+                    className="block w-full text-left px-5 py-3 text-white hover:bg-white/20 transition-all duration-200"
+                  >
+                    Help & Support
+                  </Link>
                   <button
                     onClick={handleDashboard}
                     className="flex items-center gap-3 w-full text-left px-5 py-3 text-white hover:bg-white/20 transition-all duration-200"

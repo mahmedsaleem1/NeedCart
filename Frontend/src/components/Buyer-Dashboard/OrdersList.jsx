@@ -5,7 +5,6 @@ import {
   Clock, 
   CheckCircle, 
   XCircle, 
-  Eye,
   MapPin,
   Calendar,
   DollarSign,
@@ -15,7 +14,7 @@ import {
   ChevronUp
 } from "lucide-react";
 
-export default function OrdersList({ orders, loading }) {
+export default function OrdersList({ orders, loading, limit = null }) {
   const [expandedOrder, setExpandedOrder] = useState(null);
 
   if (loading) {
@@ -79,9 +78,39 @@ export default function OrdersList({ orders, loading }) {
     setExpandedOrder(expandedOrder === orderId ? null : orderId);
   };
 
+  const groupedOrders = new Map();
+  orders.forEach((order) => {
+    const checkoutId = order.checkoutId?._id || order.checkoutId;
+    const groupId = checkoutId ? `checkout-${checkoutId}` : `order-${order._id}`;
+    if (!groupedOrders.has(groupId)) {
+      groupedOrders.set(groupId, { _id: groupId, checkoutId, items: [] });
+    }
+    groupedOrders.get(groupId).items.push(order);
+  });
+
+  const displayOrders = Array.from(groupedOrders.values()).map((group) => {
+    const statuses = [...new Set(group.items.map((item) => item.status))];
+    return {
+      ...group,
+      status: statuses.length === 1 ? statuses[0] : "mixed",
+      totalPrice: group.items.reduce((total, item) => total + Number(item.totalPrice || 0), 0),
+      quantity: group.items.reduce((total, item) => total + Number(item.quantity || 0), 0),
+      createdAt: group.items[0].createdAt,
+      address: group.items[0].address
+    };
+  });
+
   return (
     <div className="space-y-4">
-      {orders.map((order, index) => (
+      {(limit ? displayOrders.slice(0, limit) : displayOrders).map((order, index) => {
+        const firstItem = order.items[0];
+        const orderTitle = order.items.length > 1
+          ? `Cart order (${order.items.length} items)`
+          : firstItem.productId?.title || firstItem.productId?.name || firstItem.postId?.title || 'Order';
+        const displayOrderId = order.checkoutId || firstItem._id;
+        const statusLabel = order.status === "mixed" ? "Mixed status" : order.status;
+
+        return (
         <motion.div
           key={order._id}
           initial={{ opacity: 0, y: 20 }}
@@ -97,16 +126,16 @@ export default function OrdersList({ orders, loading }) {
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                    {order.productId?.name || order.postId?.title || 'Order'}
+                    {orderTitle}
                   </h3>
                   <p className="text-sm text-gray-600 dark:text-gray-400">
-                    Order ID: {order._id.slice(-8).toUpperCase()}
+                    Order ID: {String(displayOrderId).slice(-8).toUpperCase()}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-4">
                 <span className={`px-4 py-2 rounded-full text-sm font-semibold capitalize ${getStatusColor(order.status)}`}>
-                  {order.status}
+                  {statusLabel}
                 </span>
                 <button
                   onClick={() => toggleExpand(order._id)}
@@ -124,7 +153,7 @@ export default function OrdersList({ orders, loading }) {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
               <div className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
                 <DollarSign className="w-4 h-4" />
-                <span className="text-sm">${order.totalPrice?.toLocaleString()}</span>
+                <span className="text-sm">PKR {order.totalPrice.toLocaleString()}</span>
               </div>
               <div className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
                 <Box className="w-4 h-4" />
@@ -160,54 +189,45 @@ export default function OrdersList({ orders, loading }) {
                       </div>
                     </div>
 
-                    {order.productId && (
-                      <div className="flex items-start gap-2">
-                        <Box className="w-4 h-4 text-gray-600 dark:text-gray-400 mt-1" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-900 dark:text-white">
-                            Product Details
-                          </p>
-                          <p className="text-sm text-gray-600 dark:text-gray-400">
-                            {order.productId.description || 'No description'}
-                          </p>
+                    {order.items.map((item) => (
+                      <div key={item._id} className="border-b border-gray-100 dark:border-gray-700 pb-3 last:border-0">
+                        <div className="flex items-start gap-2">
+                          {item.postId ? (
+                            <FileText className="w-4 h-4 text-gray-600 dark:text-gray-400 mt-1" />
+                          ) : (
+                            <Box className="w-4 h-4 text-gray-600 dark:text-gray-400 mt-1" />
+                          )}
+                          <div>
+                            <p className="text-sm font-medium text-gray-900 dark:text-white">
+                              {item.productId?.title || item.productId?.name || item.postId?.title || 'Order item'}
+                            </p>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 capitalize">
+                              {item.status} · Qty: {item.quantity} · PKR {Number(item.totalPrice || 0).toLocaleString()}
+                            </p>
+                            {item.productId?.description && (
+                              <p className="text-sm text-gray-600 dark:text-gray-400">{item.productId.description}</p>
+                            )}
+                            {item.postId && (
+                              <p className="text-sm text-gray-600 dark:text-gray-400">
+                                Budget: PKR {item.postId.budget?.toLocaleString()}
+                              </p>
+                            )}
+                            {item.deliveredAt && (
+                              <p className="text-sm text-green-600 dark:text-green-400">
+                                Delivered {new Date(item.deliveredAt).toLocaleString()}
+                              </p>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    )}
-
-                    {order.postId && (
-                      <div className="flex items-start gap-2">
-                        <FileText className="w-4 h-4 text-gray-600 dark:text-gray-400 mt-1" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-900 dark:text-white">
-                            Post Request
-                          </p>
-                          <p className="text-sm text-gray-600 dark:text-gray-400">
-                            Budget: ${order.postId.budget?.toLocaleString()}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {order.deliveredAt && (
-                      <div className="flex items-start gap-2">
-                        <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400 mt-1" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-900 dark:text-white">
-                            Delivered On
-                          </p>
-                          <p className="text-sm text-gray-600 dark:text-gray-400">
-                            {new Date(order.deliveredAt).toLocaleString()}
-                          </p>
-                        </div>
-                      </div>
-                    )}
+                    ))}
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
         </motion.div>
-      ))}
+      )})}
     </div>
   );
 }
