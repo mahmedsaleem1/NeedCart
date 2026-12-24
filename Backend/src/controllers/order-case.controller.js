@@ -5,6 +5,7 @@ import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Order, OrderCase, Seller, Transaction } from '../models/index.js';
 import { finalizeStripeRefund, syncCheckoutRefundStatus } from '../services/refund.service.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidateSupportCaches, invalidateUserCaches } from '../services/cache.service.js';
 
 const activeStatuses = ['requested', 'under_review', 'approved', 'refund_processing'];
 
@@ -54,6 +55,8 @@ export const createOrderCase = asyncHandler(async (req, res) => {
         reason: reason.trim(),
         description: description.trim()
     });
+    await invalidateSupportCaches();
+    await invalidateUserCaches(uid, actor.buyerId?.toString() || actor.sellerId?.toString());
     return res.status(201).json(new apiResponse(201, orderCase, 'Order case submitted'));
 });
 
@@ -61,18 +64,28 @@ export const getMyOrderCases = asyncHandler(async (req, res) => {
     const actor = await getActor(req.user.uid);
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
+    const cacheKey = makeCacheKey('support', `cases:${actor.buyerId || actor.sellerId}:${page}:${limit}`);
+    const cached = await getCache(cacheKey);
+    if (cached) return res.status(200).json(new apiResponse(200, cached, 'Order cases fetched'));
+
     const filter = actor.buyerId ? { buyerId: actor.buyerId } : { sellerId: actor.sellerId };
     const [cases, total] = await Promise.all([
         OrderCase.find(filter).populate('orderId', 'status totalPrice createdAt deliveredAt')
             .sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
         OrderCase.countDocuments(filter)
     ]);
-    return res.status(200).json(new apiResponse(200, { cases, total, page, limit }, 'Order cases fetched'));
+    const data = { cases, total, page, limit };
+    await setCache(cacheKey, data, CacheTTL.short);
+    return res.status(200).json(new apiResponse(200, data, 'Order cases fetched'));
 });
 
 export const getAdminOrderCases = asyncHandler(async (req, res) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
+    const cacheKey = makeCacheKey('support', `admin-cases:${req.query.status || 'all'}:${page}:${limit}`);
+    const cached = await getCache(cacheKey);
+    if (cached) return res.status(200).json(new apiResponse(200, cached, 'Order case queue fetched'));
+
     const filter = ['requested', 'under_review', 'approved', 'rejected', 'refund_processing', 'refunded', 'resolved'].includes(req.query.status)
         ? { status: req.query.status }
         : {};
@@ -105,7 +118,9 @@ export const getAdminOrderCases = asyncHandler(async (req, res) => {
             remainingRefundable: Math.max(0, Number(order.totalPrice) - totalRefunded)
         };
     });
-    return res.status(200).json(new apiResponse(200, { cases: casesWithBalance, total, page, limit }, 'Order case queue fetched'));
+    const data = { cases: casesWithBalance, total, page, limit };
+    await setCache(cacheKey, data, CacheTTL.short);
+    return res.status(200).json(new apiResponse(200, data, 'Order case queue fetched'));
 });
 
 export const decideOrderCase = asyncHandler(async (req, res) => {
@@ -123,12 +138,16 @@ export const decideOrderCase = asyncHandler(async (req, res) => {
         orderCase.status = 'rejected';
         orderCase.resolvedAt = new Date();
         await orderCase.save();
+        await invalidateSupportCaches();
+        await invalidateUserCaches(null, orderCase.buyerId.toString());
         return res.status(200).json(new apiResponse(200, orderCase, 'Case rejected'));
     }
     if (orderCase.type === 'dispute') {
         orderCase.status = 'resolved';
         orderCase.resolvedAt = new Date();
         await orderCase.save();
+        await invalidateSupportCaches();
+        await invalidateUserCaches(null, orderCase.buyerId.toString());
         return res.status(200).json(new apiResponse(200, orderCase, 'Dispute resolved'));
     }
 
@@ -147,6 +166,8 @@ export const decideOrderCase = asyncHandler(async (req, res) => {
 
     if (transaction.paymentMethod === 'cod') {
         await orderCase.save();
+        await invalidateSupportCaches();
+        await invalidateUserCaches(null, orderCase.buyerId.toString());
         return res.status(200).json(new apiResponse(200, orderCase, 'Case approved; issue the COD refund manually and record its reference'));
     }
     if (!transaction.stripePaymentIntentId || transaction.paymentStatus !== 'paid') {
@@ -169,6 +190,8 @@ export const decideOrderCase = asyncHandler(async (req, res) => {
         throw error;
     }
     const finalizedCase = await finalizeStripeRefund(refund);
+    await invalidateSupportCaches();
+    await invalidateUserCaches(null, orderCase.buyerId.toString());
     const message = refund.status === 'succeeded'
         ? 'Stripe refund issued successfully'
         : refund.status === 'failed' || refund.status === 'canceled'
@@ -199,5 +222,7 @@ export const recordManualRefund = asyncHandler(async (req, res) => {
     transaction.paymentStatus = totalRefunded >= transaction.totalPrice ? 'refunded' : 'partially_refunded';
     await transaction.save();
     await syncCheckoutRefundStatus(transaction);
+    await invalidateSupportCaches();
+    await invalidateUserCaches(null, orderCase.buyerId.toString());
     return res.status(200).json(new apiResponse(200, orderCase, 'Manual COD refund recorded'));
 });

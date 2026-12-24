@@ -13,6 +13,7 @@ import {
     Transaction
 } from '../models/index.js';
 import { createEscrowPayoutForOrder } from './escrow.service.js';
+import { invalidateProductCaches, invalidateUserCaches, makeCacheKey, deleteCache } from './cache.service.js';
 
 const getBackendUrl = () => (process.env.LOCAL_URL || 'http://localhost:8000').replace(/\/$/, '');
 
@@ -224,6 +225,8 @@ const settleOrder = async ({ order, transaction, paid, paymentIntentId }) => {
                 await Promise.all([offer.save(), post.save()]);
             }
         }
+        await invalidateProductCaches(order.productId?.toString());
+        await invalidateUserCaches(null, order.buyerId?.toString());
         return;
     }
 

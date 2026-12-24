@@ -6,6 +6,7 @@ import { Plus, Filter, Search } from 'lucide-react';
 import Navbar from '../components/misc/Navbar';
 import Footer from '../components/misc/Footer';
 import PostCard from '../components/Post/PostCard';
+import { getPageCache, setPageCache } from '../utils/pageCache';
 
 export default function Posts() {
   const navigate = useNavigate();
@@ -23,6 +24,21 @@ export default function Posts() {
   const { role, isAuthenticated } = useSelector((state) => state.auth);
 
   const fetchPosts = useCallback(async () => {
+    const cacheKey = `posts:${JSON.stringify({
+      page,
+      search: searchTerm.trim(),
+      status: filterStatus,
+      minBudget,
+      maxBudget
+    })}`;
+    const cached = getPageCache(cacheKey);
+    if (cached) {
+      setPosts(cached.posts || []);
+      setTotal(cached.total || 0);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError('');
@@ -35,8 +51,13 @@ export default function Posts() {
       const result = await response.json();
 
       if (response.ok) {
-        setPosts(result.data.posts || []);
-        setTotal(result.data.total || 0);
+        const data = {
+          posts: result.data.posts || [],
+          total: result.data.total || 0
+        };
+        setPageCache(cacheKey, data);
+        setPosts(data.posts);
+        setTotal(data.total);
       } else {
         setError(result.message || 'Failed to fetch posts');
       }

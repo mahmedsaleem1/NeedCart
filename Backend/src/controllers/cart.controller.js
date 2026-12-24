@@ -4,6 +4,7 @@ import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Cart, Product } from '../models/index.js';
 import { createCartCheckout, getMyCheckout } from '../services/checkout.service.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidateUserCaches } from '../services/cache.service.js';
 
 const getBuyer = async (uid) => {
     const buyer = await Buyer.findOne({ firebaseUID: uid });
@@ -13,11 +14,16 @@ const getBuyer = async (uid) => {
 
 export const getCart = asyncHandler(async (req, res) => {
     const buyer = await getBuyer(req.user.uid);
+    const cacheKey = makeCacheKey('cart', `buyer:${buyer._id}`);
+    const cached = await getCache(cacheKey);
+    if (cached) return res.status(200).json(new apiResponse(200, cached, 'Cart fetched successfully'));
+
     const cart = await Cart.findOneAndUpdate(
         { buyerId: buyer._id },
         { $setOnInsert: { buyerId: buyer._id } },
         { new: true, upsert: true }
     ).populate('items.productId');
+    await setCache(cacheKey, cart, CacheTTL.short);
     return res.status(200).json(new apiResponse(200, cart, 'Cart fetched successfully'));
 });
 
@@ -45,6 +51,7 @@ export const addCartItem = asyncHandler(async (req, res) => {
         items: { $elemMatch: { productId: product._id, quantity: { $lte: product.availableStock - quantity } } }
     }, { $inc: { 'items.$.quantity': quantity } }, { new: true });
     if (updatedCart) {
+        await invalidateUserCaches(req.user.uid, buyer._id.toString());
         return res.status(200).json(new apiResponse(200, await updatedCart.populate('items.productId'), 'Cart updated successfully'));
     }
 
@@ -53,6 +60,7 @@ export const addCartItem = asyncHandler(async (req, res) => {
         items: { $not: { $elemMatch: { productId: product._id } } }
     }, { $push: { items: { productId: product._id, quantity } } }, { new: true }).populate('items.productId');
     if (addedCart) {
+        await invalidateUserCaches(req.user.uid, buyer._id.toString());
         return res.status(200).json(new apiResponse(200, addedCart, 'Item added to cart'));
     }
 
@@ -65,6 +73,7 @@ export const addCartItem = asyncHandler(async (req, res) => {
         items: { $elemMatch: { productId: product._id, quantity: { $lte: currentProduct.availableStock - quantity } } }
     }, { $inc: { 'items.$.quantity': quantity } }, { new: true }).populate('items.productId');
     if (!retriedCart) throw new apiError(409, 'Requested quantity exceeds available stock');
+    await invalidateUserCaches(req.user.uid, buyer._id.toString());
     return res.status(200).json(new apiResponse(200, retriedCart, 'Cart updated successfully'));
 });
 
@@ -86,6 +95,7 @@ export const updateCartItem = asyncHandler(async (req, res) => {
         { new: true }
     ).populate('items.productId');
     if (!cart) throw new apiError(404, 'Cart item not found');
+    await invalidateUserCaches(req.user.uid, buyer._id.toString());
     return res.status(200).json(new apiResponse(200, cart, 'Cart item quantity updated'));
 });
 
@@ -97,6 +107,7 @@ export const removeCartItem = asyncHandler(async (req, res) => {
         { $pull: { items: { productId: req.params.productId } } },
         { new: true }
     ).populate('items.productId');
+    await invalidateUserCaches(req.user.uid, buyer._id.toString());
     return res.status(200).json(new apiResponse(200, cart, 'Cart item removed'));
 });
 
@@ -107,6 +118,7 @@ export const clearCart = asyncHandler(async (req, res) => {
         { $set: { items: [] } },
         { new: true, upsert: true }
     );
+    await invalidateUserCaches(req.user.uid, buyer._id.toString());
     return res.status(200).json(new apiResponse(200, cart, 'Cart cleared'));
 });
 

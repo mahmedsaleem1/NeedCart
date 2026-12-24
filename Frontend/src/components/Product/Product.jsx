@@ -21,6 +21,7 @@ import Footer from "../misc/Footer";
 import ReviewCard from "./ReviewCard";
 import CreateReview from "./CreateReview";
 import PaymentRedirect from "../Post/PaymentRedirect";
+import { getPageCache, setPageCache } from "../../utils/pageCache";
 
 export default function Product() {
   const { productId } = useParams();
@@ -59,8 +60,18 @@ export default function Product() {
   }, [productId, isAuthenticated, role]);
 
   const fetchProductData = async () => {
+    const pageKey = `product:${productId}`;
+    const cachedPage = getPageCache(pageKey);
+    if (cachedPage) {
+      setProduct(cachedPage.product || null);
+      setReviews(cachedPage.reviews || []);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
+      let loadedReviews = [];
       const token = auth.currentUser ? await auth.currentUser.getIdToken() : "";
 
       // Fetch product details
@@ -95,6 +106,7 @@ export default function Product() {
             const reviewsArray = Array.isArray(reviewsData.data)
               ? reviewsData.data
               : [];
+            loadedReviews = reviewsArray;
             setReviews(reviewsArray);
           } else if (reviewsRes.status === 404) {
             // Product has no reviews yet - this is not an error
@@ -106,6 +118,10 @@ export default function Product() {
         console.warn("Could not fetch reviews:", reviewErr);
         setReviews([]);
       }
+      setPageCache(pageKey, {
+        product: productData.data,
+        reviews: loadedReviews
+      });
     } catch (err) {
       setError(err.message);
     } finally {

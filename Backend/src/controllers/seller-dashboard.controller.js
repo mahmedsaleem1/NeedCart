@@ -2,6 +2,7 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Seller, EscrowPayout, Order } from '../models/index.js';
+import { invalidateProductCaches, invalidateUserCaches } from '../services/cache.service.js';
 
 export const getHeldPaymentOrders = asyncHandler(async (req, res) => {
     try {
@@ -148,6 +149,8 @@ export const updateOrderStatusToDelivered = asyncHandler(async (req, res) => {
         order.status = 'delivered';
         order.deliveredAt = new Date();
         await order.save();
+        await invalidateProductCaches(order.productId?.toString());
+        await invalidateUserCaches(uid, order.buyerId.toString());
 
         res.status(200).json(new apiResponse(200, order, 'Order status updated to delivered successfully'));
     } catch (error) {

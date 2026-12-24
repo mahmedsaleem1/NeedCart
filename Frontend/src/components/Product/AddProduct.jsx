@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { auth } from "../../config/firebase/firebase";
 import { motion } from "framer-motion";
+import { clearPageCache } from "../../utils/pageCache";
 
 const AddProduct = () => {
   const { productId } = useParams();
@@ -101,6 +102,7 @@ const AddProduct = () => {
         throw new Error(errorMessage);
       }
 
+      clearPageCache();
       if (productId) {
         navigate("/my-products");
       } else {

@@ -3,6 +3,7 @@ import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Seller, Post, Product, Order, Transaction, Offer } from '../models/index.js';
 import { createEscrowPayoutForOrder } from '../services/escrow.service.js';
+import { invalidateProductCaches, invalidateUserCaches } from '../services/cache.service.js';
 import {
 	sendOrderPlacedEmailToBuyer,
 	sendNewOrderEmailToSeller,
@@ -258,6 +259,8 @@ export const updateOrderStatus_INTERNAL = async (orderId, status) => {
 		}
 		order.status = status;
 		await order.save();
+		await invalidateProductCaches(order.productId?.toString());
+		await invalidateUserCaches(null, order.buyerId.toString());
 		return (new apiResponse(201, order, 'Order updated successfully.'));
 	} catch (error) {
 		throw new apiError(error.statusCode, error.message);  

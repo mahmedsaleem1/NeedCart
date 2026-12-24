@@ -2,6 +2,7 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Seller, Post, Offer } from '../models/index.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidatePostCaches } from '../services/cache.service.js';
 
 export const createOffer = asyncHandler(async (req, res) => {
     const postId = req.params.postId;
@@ -37,6 +38,7 @@ export const createOffer = asyncHandler(async (req, res) => {
             amount: parsedAmount
         });
         if (offer) {
+            await invalidatePostCaches(postId);
             return res
                 .status(201)
                 .json(new apiResponse(201, offer, 'Offer created successfully'));
@@ -52,12 +54,17 @@ export const getAllOffers = asyncHandler(async (req, res) => {
     const postId = req.params.postId;
 
     try {
+        const cacheKey = makeCacheKey('offers', `post:${postId}`);
+        const cached = await getCache(cacheKey);
+        if (cached) return res.status(200).json(new apiResponse(200, cached, 'Offers fetched successfully'));
+
         const offers = await Offer.find({
             postId
         })
         .populate('senderId', 'email') // only show necessary sender fields
         .sort({ createdAt: -1 }); // sort by newest first        
         
+        await setCache(cacheKey, offers, CacheTTL.short);
         return res
             .status(200)
             .json(new apiResponse(200, offers, 'Offers fetched successfully'));
@@ -98,6 +105,7 @@ export const updateMyOffer = asyncHandler(async (req, res) => {
     if (!Number.isFinite(amount) || amount <= 0) throw new apiError(400, 'Offer amount must be greater than zero');
     offer.amount = amount;
     await offer.save();
+    await invalidatePostCaches(offer.postId.toString());
     return res.status(200).json(new apiResponse(200, offer, 'Offer updated successfully'));
 });
 
@@ -111,6 +119,7 @@ export const withdrawMyOffer = asyncHandler(async (req, res) => {
 
     offer.status = 'withdrawn';
     await offer.save();
+    await invalidatePostCaches(offer.postId.toString());
     return res.status(200).json(new apiResponse(200, offer, 'Offer withdrawn successfully'));
 });
 
@@ -149,6 +158,7 @@ export const acceptOffer = asyncHandler(async (req, res) => {
             { _id: postId },
             { $set: { status: 'closed' } }
         );
+        await invalidatePostCaches(postId.toString());
 
         if (acceptedOffer) {
             return res
@@ -189,6 +199,7 @@ export const rejectOffer = asyncHandler(async (req, res) => {
             { _id: offerId },
             { $set: { status: 'rejected' } }
         );
+        await invalidatePostCaches(postId.toString());
         if (rejectedOffer) {
             return res
                 .status(200)

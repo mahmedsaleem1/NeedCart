@@ -7,6 +7,7 @@ import { auth } from "../config/firebase/firebase";
 import Navbar from "../components/misc/Navbar";
 import Footer from "../components/misc/Footer";
 import ProductCard from "../components/Product/ProductCard";
+import { clearPageCache } from "../utils/pageCache";
 
 export default function MyProducts() {
   const navigate = useNavigate();
@@ -76,6 +77,7 @@ export default function MyProducts() {
       const result = await response.json();
 
       if (response.ok) {
+        clearPageCache();
         setProducts(products.filter((p) => p._id !== productId));
         alert("Product deleted successfully! ✓");
       } else {

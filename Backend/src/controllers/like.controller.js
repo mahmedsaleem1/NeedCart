@@ -2,6 +2,7 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Seller, Like, Post } from '../models/index.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidatePostCaches } from '../services/cache.service.js';
 
 export const likePost = asyncHandler(async (req, res) => {
     try {
@@ -45,6 +46,7 @@ export const likePost = asyncHandler(async (req, res) => {
         const likedPost = await Like.create(likeData);
 
         if (likedPost) {
+            await invalidatePostCaches(postId);
             return res
                 .status(201)
                 .json(new apiResponse(201, likedPost, 'Post liked successfully'));
@@ -83,6 +85,7 @@ export const unlikePost = asyncHandler(async (req, res) => {
         });
 
         if (unlikedPost) {
+            await invalidatePostCaches(postId);
             return res
                 .status(200)
                 .json(new apiResponse(200, unlikedPost, 'Post unliked successfully'));
@@ -97,6 +100,9 @@ export const unlikePost = asyncHandler(async (req, res) => {
 export const getLikesForPost = asyncHandler(async (req, res) => {
     try {
         const { postId } = req.params;
+        const cacheKey = makeCacheKey('likes', `post:${postId}`);
+        const cached = await getCache(cacheKey);
+        if (cached) return res.status(200).json(new apiResponse(200, cached, 'Likes retrieved successfully'));
 
         const post = await Post.findById(postId);
 
@@ -108,6 +114,7 @@ export const getLikesForPost = asyncHandler(async (req, res) => {
             .populate('buyerId', 'email')
             .populate('sellerId', 'email');
 
+        await setCache(cacheKey, likes, CacheTTL.short);
         return res
             .status(200)
             .json(new apiResponse(200, likes, 'Likes retrieved successfully'));

@@ -441,6 +441,11 @@ STRIPE_SECRET_KEY=sk_test_your_stripe_secret_key
 # Configure a Stripe webhook for POST /payment/stripe/webhook and set its signing secret:
 STRIPE_WEBHOOK_SECRET=whsec_your_webhook_signing_secret
 
+# Redis cache (optional; caching is disabled when REDIS_URL is omitted)
+REDIS_URL=redis://localhost:6379
+REDIS_PREFIX=needcart:v1
+CACHE_ENABLED=true
+
 # Gmail SMTP (for OTP emails)
 GMAIL_EMAIL_ADDRESS=your-email@gmail.com
 GMAIL_APP_PASSWORD=your-16-digit-app-password

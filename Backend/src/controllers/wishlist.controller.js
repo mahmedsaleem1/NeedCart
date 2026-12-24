@@ -2,6 +2,7 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Product, Wishlist} from '../models/index.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidateUserCaches } from '../services/cache.service.js';
 
 export const addToWishlist = asyncHandler(async (req, res) => {
     // only buyer can add
@@ -35,6 +36,7 @@ export const addToWishlist = asyncHandler(async (req, res) => {
             buyerId: buyer._id,
             productId
         });
+        await invalidateUserCaches(uid, buyer._id.toString());
 
         return res.status(201).json(new apiResponse(200, wishlistItem, 'Product added to wishlist'));
 
@@ -62,6 +64,7 @@ export const removeFromWishlist = asyncHandler(async (req, res) => {
         if (!result || result.deletedCount === 0) {
             throw new apiError(404, 'Wishlist item not found');
         }
+        await invalidateUserCaches(uid, buyer._id.toString());
         
         return res.status(200).json(new apiResponse(200, result, `Removed ${result.deletedCount} item(s) from wishlist`));
         
@@ -77,6 +80,9 @@ export const wishlistOfLoggedInBuyer = asyncHandler(async (req, res) => {
         if (!buyer) {
             throw new apiError(402, "You must be Logged in as a Buyer to See Wishlist")
         }
+        const cacheKey = makeCacheKey('wishlist', `buyer:${buyer._id}`);
+        const cached = await getCache(cacheKey);
+        if (cached) return res.status(200).json(new apiResponse(200, cached, "Wishlist fetched successfully"));
 
         const wishlist = await Wishlist.find({ buyerId: buyer._id })
             .populate('productId')
@@ -92,8 +98,8 @@ export const wishlistOfLoggedInBuyer = asyncHandler(async (req, res) => {
             uniqueWishlist.push(item);
         }
 
-        return res.status(200)
-                    .json(new apiResponse(200, uniqueWishlist, "Wishlist fetched successfully"));
+        await setCache(cacheKey, uniqueWishlist, CacheTTL.medium);
+        return res.status(200).json(new apiResponse(200, uniqueWishlist, "Wishlist fetched successfully"));
     } catch (error) {
         throw new apiError(error.statusCode, error.message);
     }

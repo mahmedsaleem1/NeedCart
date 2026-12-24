@@ -2,6 +2,7 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Order, Post, Product, Seller, Offer } from '../models/index.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidateUserCaches, invalidatePostCaches } from '../services/cache.service.js';
 
 // Get buyer dashboard stats
 export const getBuyerDashboardStats = asyncHandler(async (req, res) => {
@@ -11,6 +12,9 @@ export const getBuyerDashboardStats = asyncHandler(async (req, res) => {
   if (!buyer) {
     throw new apiError(404, 'Buyer not found');
   }
+  const cacheKey = makeCacheKey('buyer-dashboard', `buyer:${buyer._id}:stats`);
+  const cached = await getCache(cacheKey);
+  if (cached) return res.status(200).json(new apiResponse(200, cached, 'Buyer dashboard stats fetched successfully'));
 
   // Get order counts by status
   const orders = await Order.find({ buyerId: buyer._id });
@@ -34,6 +38,7 @@ export const getBuyerDashboardStats = asyncHandler(async (req, res) => {
     .filter(o => o.status === 'delivered')
     .reduce((sum, o) => sum + o.totalPrice, 0);
 
+  await setCache(cacheKey, stats, CacheTTL.dashboard);
   return res
     .status(200)
     .json(new apiResponse(200, stats, 'Buyer dashboard stats fetched successfully'));
@@ -48,6 +53,9 @@ export const getBuyerOrders = asyncHandler(async (req, res) => {
   if (!buyer) {
     throw new apiError(404, 'Buyer not found');
   }
+  const cacheKey = makeCacheKey('buyer-dashboard', `buyer:${buyer._id}:orders:${status || 'all'}`);
+  const cached = await getCache(cacheKey);
+  if (cached) return res.status(200).json(new apiResponse(200, cached, 'Buyer orders fetched successfully'));
 
   const query = { buyerId: buyer._id };
   if (status && ['pending', 'confirmed', 'delivered', 'cancelled'].includes(status)) {
@@ -61,6 +69,7 @@ export const getBuyerOrders = asyncHandler(async (req, res) => {
     .populate('transactionId', 'totalPrice status')
     .sort({ createdAt: -1 });
 
+  await setCache(cacheKey, orders, CacheTTL.dashboard);
   return res
     .status(200)
     .json(new apiResponse(200, orders, 'Buyer orders fetched successfully'));
@@ -75,6 +84,9 @@ export const getBuyerOrderDetails = asyncHandler(async (req, res) => {
   if (!buyer) {
     throw new apiError(404, 'Buyer not found');
   }
+  const cacheKey = makeCacheKey('buyer-dashboard', `buyer:${buyer._id}:posts:${status || 'all'}`);
+  const cached = await getCache(cacheKey);
+  if (cached) return res.status(200).json(new apiResponse(200, cached, 'Buyer posts fetched successfully'));
 
   const order = await Order.findOne({ _id: orderId, buyerId: buyer._id })
     .populate('sellerId', 'email firebaseUID')
@@ -86,6 +98,7 @@ export const getBuyerOrderDetails = asyncHandler(async (req, res) => {
     throw new apiError(404, 'Order not found');
   }
 
+  await setCache(cacheKey, posts, CacheTTL.dashboard);
   return res
     .status(200)
     .json(new apiResponse(200, order, 'Order details fetched successfully'));
@@ -136,6 +149,8 @@ export const updatePostStatus = asyncHandler(async (req, res) => {
 
   post.status = status;
   await post.save();
+  await invalidatePostCaches(postId);
+  await invalidateUserCaches(uid, buyer._id.toString());
 
   return res
     .status(200)
@@ -158,6 +173,8 @@ export const deletePost = asyncHandler(async (req, res) => {
   }
 
   await Post.findByIdAndDelete(postId);
+  await invalidatePostCaches(postId);
+  await invalidateUserCaches(uid, buyer._id.toString());
 
   return res
     .status(200)

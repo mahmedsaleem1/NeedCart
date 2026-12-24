@@ -9,6 +9,7 @@ import { asyncHandler } from '../utills/asyncHandler.js';
 import { Product, Seller} from '../models/index.js';
 import { uploadImage } from '../utills/cloudinary.utill.js';
 import fs from 'fs';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidateProductCaches } from '../services/cache.service.js';
 
 export const addProduct = asyncHandler(async (req, res) => {
 // title, description, image, category, price, available Stock (Not available if zero)
@@ -53,6 +54,7 @@ export const addProduct = asyncHandler(async (req, res) => {
             price,
             availableStock
         });
+        await invalidateProductCaches(product._id.toString());
 
         return res.status(201).json(new apiResponse(201, product, 'Product added successfully'));
 
@@ -82,6 +84,7 @@ export const removeProduct = asyncHandler(async (req, res) => {
         }
 
         const deletedProduct = await Product.findByIdAndDelete(productId);
+        await invalidateProductCaches(productId);
 
         return res.status(200).json(new apiResponse(200, deletedProduct, 'Product deleted successfully'));
         
@@ -143,12 +146,17 @@ export const getAllProducts = asyncHandler(async (req, res) => {
         if (minPrice !== undefined) query.price.$gte = minPrice;
         if (maxPrice !== undefined) query.price.$lte = maxPrice;
     }
+    const cacheKey = makeCacheKey('product-list', { page, limit, ...query });
+    const cached = await getCache(cacheKey);
+    if (cached) return res.status(200).json(new apiResponse(200, cached, 'Products fetched successfully'));
 
     const [products, total] = await Promise.all([
         Product.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
         Product.countDocuments(query)
     ]);
-    return res.status(200).json(new apiResponse(200, { products, total, page, limit }, 'Products fetched successfully'));
+    const data = { products, total, page, limit };
+    await setCache(cacheKey, data, CacheTTL.medium);
+    return res.status(200).json(new apiResponse(200, data, 'Products fetched successfully'));
 });
 
 export const updateProduct = asyncHandler(async (req, res) => {
@@ -200,18 +208,24 @@ export const updateProduct = asyncHandler(async (req, res) => {
     }
 
     await product.save();
+    await invalidateProductCaches(product._id.toString());
     return res.status(200).json(new apiResponse(200, product, 'Product updated successfully'));
 });
 
 export const getProductById = asyncHandler(async (req, res) => {
     try {
         const productId = req.params.prodId;
+        const cacheKey = makeCacheKey('product', productId);
+        const cached = await getCache(cacheKey);
+        if (cached) return res.status(200).json(new apiResponse(200, cached, 'Product fetched successfully'));
+
         const product = await Product.findById(productId);
 
         if (!product) {
             throw new apiError(404, 'Product not found');
         }
 
+        await setCache(cacheKey, product, CacheTTL.medium);
         return res.status(200).json(new apiResponse(200, product, 'Product fetched successfully'));
     } catch (error) {
         throw new apiError(error.statusCode, error.message);

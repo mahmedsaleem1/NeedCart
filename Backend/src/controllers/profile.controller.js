@@ -2,11 +2,16 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Admin, Buyer, Seller } from '../models/index.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidateUserCaches } from '../services/cache.service.js';
 
 const editableFields = ['displayName', 'phone', 'defaultShippingAddress'];
 
 export const getMyProfile = asyncHandler(async (req, res) => {
     const filter = { firebaseUID: req.user.uid };
+    const cacheKey = makeCacheKey('profile', `uid:${req.user.uid}`);
+    const cached = await getCache(cacheKey);
+    if (cached) return res.status(200).json(new apiResponse(200, cached, 'Profile fetched successfully'));
+
     const [admin, buyer, seller] = await Promise.all([
         Admin.findOne(filter).select('email'),
         Buyer.findOne(filter).select('email displayName phone defaultShippingAddress'),
@@ -14,18 +19,22 @@ export const getMyProfile = asyncHandler(async (req, res) => {
     ]);
 
     if (admin) {
-        return res.status(200).json(new apiResponse(200, {
+        const data = {
             role: 'admin',
             profile: { email: admin.email, displayName: '', phone: '', defaultShippingAddress: '' }
-        }, 'Profile fetched successfully'));
+        };
+        await setCache(cacheKey, data, CacheTTL.long);
+        return res.status(200).json(new apiResponse(200, data, 'Profile fetched successfully'));
     }
 
     const profile = buyer || seller;
     if (!profile) throw new apiError(404, 'Profile not found');
-    return res.status(200).json(new apiResponse(200, {
+    const data = {
         role: buyer ? 'buyer' : 'seller',
         profile
-    }, 'Profile fetched successfully'));
+    };
+    await setCache(cacheKey, data, CacheTTL.long);
+    return res.status(200).json(new apiResponse(200, data, 'Profile fetched successfully'));
 });
 
 export const updateMyProfile = asyncHandler(async (req, res) => {
@@ -56,6 +65,7 @@ export const updateMyProfile = asyncHandler(async (req, res) => {
     ]);
     const profile = buyer || seller;
     if (!profile) throw new apiError(404, 'Profile not found');
+    await invalidateUserCaches(req.user.uid, profile._id.toString());
 
     return res.status(200).json(new apiResponse(200, {
         role: buyer ? 'buyer' : 'seller',

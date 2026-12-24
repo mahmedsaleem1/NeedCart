@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { auth } from '../../config/firebase/firebase';
 import { motion } from "framer-motion";
+import { clearPageCache } from "../../utils/pageCache";
 
 const CreatePost = () => {
   const { postId } = useParams();
@@ -64,6 +65,7 @@ const CreatePost = () => {
 
       if (!response.ok) throw new Error(result.message || "Failed to create post");
 
+      clearPageCache();
       if (postId) {
         navigate("/buyer");
       } else {

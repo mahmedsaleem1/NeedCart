@@ -6,6 +6,7 @@ import { Plus, Filter, Search, ShoppingBag } from "lucide-react";
 import Navbar from "../components/misc/Navbar";
 import Footer from "../components/misc/Footer";
 import ProductCard from "../components/Product/ProductCard";
+import { getPageCache, setPageCache } from "../utils/pageCache";
 
 export default function Products() {
   const navigate = useNavigate();
@@ -36,6 +37,22 @@ export default function Products() {
   ];
 
   const fetchProducts = useCallback(async () => {
+    const cacheKey = `products:${JSON.stringify({
+      page,
+      search: searchTerm.trim(),
+      category: filterCategory,
+      stock: filterStock,
+      minPrice,
+      maxPrice
+    })}`;
+    const cached = getPageCache(cacheKey);
+    if (cached) {
+      setProducts(cached.products || []);
+      setTotal(cached.total || 0);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError("");
@@ -49,8 +66,13 @@ export default function Products() {
       const result = await response.json();
 
       if (response.ok) {
-        setProducts(result.data?.products || []);
-        setTotal(result.data?.total || 0);
+        const data = {
+          products: result.data?.products || [],
+          total: result.data?.total || 0
+        };
+        setPageCache(cacheKey, data);
+        setProducts(data.products);
+        setTotal(data.total);
       } else {
         setError(result.message || "Failed to fetch products.");
       }

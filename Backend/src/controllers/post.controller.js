@@ -11,6 +11,7 @@ import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Post } from '../models/index.js';
 import { uploadImage } from '../utills/cloudinary.utill.js';
 import fs from 'fs';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidatePostCaches } from '../services/cache.service.js';
 
 export const createPost = asyncHandler(async (req, res) => {
   const { title, description, budget } = req.body;
@@ -42,6 +43,7 @@ export const createPost = asyncHandler(async (req, res) => {
       budget: parsedBudget,
       image: imageUrl,
     });
+    await invalidatePostCaches(newPost._id.toString());
 
     return res
       .status(200)
@@ -84,18 +86,24 @@ export const updatePost = asyncHandler(async (req, res) => {
   }
 
   await post.save();
+  await invalidatePostCaches(post._id.toString());
   return res.status(200).json(new apiResponse(200, post, 'Post updated successfully'));
 });
 
 export const getPostById = asyncHandler(async (req, res) => {
   const postId = req.params.postId;
   try {
+    const cacheKey = makeCacheKey('post', postId);
+    const cached = await getCache(cacheKey);
+    if (cached) return res.status(200).json(new apiResponse(200, cached, 'Post fetched successfully'));
+
     const post = await Post.findById(postId)
       .populate('buyerId', 'email firebaseUID') // include firebaseUID for ownership checks
       .select('-__v'); // exclude version key 
     if (!post) {
       throw new apiError(404, 'Post not found');
     }
+    await setCache(cacheKey, post, CacheTTL.medium);
     return res.status(200).json(new apiResponse(200, post, 'Post fetched successfully'));
   } catch (error) {
     throw new apiError(error.statusCode, error.message);
@@ -127,6 +135,10 @@ export const getAllPosts = asyncHandler(async (req, res) => {
   }
 
   try {
+    const cacheKey = makeCacheKey('post-list', { page, limit, search, status: req.query.status, minBudget, maxBudget });
+    const cached = await getCache(cacheKey);
+    if (cached) return res.status(200).json(new apiResponse(200, cached, 'Posts fetched successfully'));
+
     // Fetch posts with pagination and populate buyer info
     const [posts, totalPosts] = await Promise.all([Post.find(query)
       .populate('buyerId', 'email firebaseUID') // include firebaseUID for ownership checks
@@ -135,14 +147,14 @@ export const getAllPosts = asyncHandler(async (req, res) => {
       .skip((page - 1) * limit)
       .limit(limit), Post.countDocuments(query)]);
 
-    return res.status(200).json(
-      new apiResponse(200, {
+    const data = {
         total: totalPosts,
         page,
         limit,
         posts,
-      }, 'Posts fetched successfully')
-    );
+    };
+    await setCache(cacheKey, data, CacheTTL.medium);
+    return res.status(200).json(new apiResponse(200, data, 'Posts fetched successfully'));
   } catch (error) {
     throw new apiError(error.statusCode, error.message);
   }

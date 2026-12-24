@@ -7,6 +7,7 @@ import { auth } from "../config/firebase/firebase";
 import Navbar from "../components/misc/Navbar";
 import Footer from "../components/misc/Footer";
 import ProductCard from "../components/Product/ProductCard";
+import { getPageCache, setPageCache, clearPageCache } from "../utils/pageCache";
 
 export default function Wishlist() {
   const navigate = useNavigate();
@@ -30,6 +31,15 @@ export default function Wishlist() {
   }, [isAuthenticated, role, navigate]);
 
   const fetchWishlist = async () => {
+    const uid = auth.currentUser?.uid;
+    const pageKey = uid ? `wishlist:${uid}` : null;
+    const cachedPage = pageKey ? getPageCache(pageKey) : null;
+    if (cachedPage) {
+      setWishlist(cachedPage);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       const token = await auth.currentUser.getIdToken();
@@ -50,7 +60,9 @@ export default function Wishlist() {
           if (!item?.productId?._id) return;
           uniqueItems.set(item.productId._id, item);
         });
-        setWishlist(Array.from(uniqueItems.values()));
+        const uniqueWishlist = Array.from(uniqueItems.values());
+        if (pageKey) setPageCache(pageKey, uniqueWishlist);
+        setWishlist(uniqueWishlist);
       } else {
         // Parse backend error message
         let errorMessage = "Failed to fetch wishlist.";
@@ -85,6 +97,7 @@ export default function Wishlist() {
       const result = await response.json();
 
       if (response.ok) {
+        clearPageCache(pageKey);
         setWishlist((current) =>
           current.filter((item) => item.productId?._id !== productId)
         );

@@ -23,6 +23,7 @@ import {
 } from './routes/index.js';
 import bodyParser from 'body-parser';
 import { stripeWebhook } from './controllers/payment.controller.js';
+import { cacheEnabled, redis } from './config/redis.js';
 
 const app = express();
 
@@ -38,6 +39,18 @@ app.use(express.static("public"))
 
 app.get('/', (req, res) => {
   res.send('Welcome to the Need Kart Backend!');
+});
+
+app.get('/health/redis', async (req, res) => {
+  if (!cacheEnabled || !redis) {
+    return res.status(200).json({ success: true, cache: 'disabled' });
+  }
+  try {
+    const pong = await redis.ping();
+    return res.status(200).json({ success: true, cache: 'ready', redis: pong });
+  } catch (error) {
+    return res.status(503).json({ success: false, cache: 'unavailable', message: error.message });
+  }
 });
 
 app.use('/auth', authRouter)

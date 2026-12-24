@@ -2,6 +2,7 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Seller, Comment, Post } from '../models/index.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidatePostCaches } from '../services/cache.service.js';
 
 export const addCommentOnAPost = asyncHandler(async (req, res) => {
   try {
@@ -34,6 +35,7 @@ export const addCommentOnAPost = asyncHandler(async (req, res) => {
       buyerId: buyer?._id,
       sellerId: seller?._id,
     });
+    await invalidatePostCaches(postId);
 
     return res
       .status(201)
@@ -77,6 +79,7 @@ export const deleteComment = asyncHandler(async (req, res) => {
     }
 
     const deletedComment = await comment.deleteOne();
+    await invalidatePostCaches(comment.postId?.toString());
 
     return res
       .status(200)
@@ -89,6 +92,9 @@ export const deleteComment = asyncHandler(async (req, res) => {
 export const getAllCommentsForPost = asyncHandler(async (req, res) => {
   try {
     const { postId } = req.params;
+    const cacheKey = makeCacheKey('comments', `post:${postId}`);
+    const cached = await getCache(cacheKey);
+    if (cached) return res.status(200).json(new apiResponse(200, cached, 'Comments retrieved successfully'));
 
     // Check if post exists
     const post = await Post.findById(postId);
@@ -102,6 +108,7 @@ export const getAllCommentsForPost = asyncHandler(async (req, res) => {
       .populate('sellerId', 'email')
       .sort({ createdAt: -1 });
 
+    await setCache(cacheKey, comments, CacheTTL.short);
     return res
       .status(200)
       .json(new apiResponse(200, comments, 'Comments retrieved successfully'));

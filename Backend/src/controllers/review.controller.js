@@ -2,6 +2,7 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Product, Seller, Review, Order, Transaction } from '../models/index.js';
+import { getCache, setCache, makeCacheKey, CacheTTL, invalidateProductCaches } from '../services/cache.service.js';
 
 // Buyer can create review for a product purchased
 
@@ -61,6 +62,7 @@ export const createReview = asyncHandler(async (req, res) => {
             comment
         })
         await review.populate('buyerId', 'firebaseUID displayName');
+        await invalidateProductCaches(productId);
 
         return res.status(201).json(new apiResponse(201, review, "Review added Successfully"))
 
@@ -93,6 +95,7 @@ export const deleteReview = asyncHandler(async (req, res) => {
         }
 
         const deletedReview = await Review.findByIdAndDelete(review._id)
+        await invalidateProductCaches(review.productId.toString());
 
         return res.status(200).json(new apiResponse(200, deletedReview, "Review deleted Successfully"))
 
@@ -135,6 +138,7 @@ export const updateReview = asyncHandler(async (req, res) => {
     }
 
     await review.save();
+    await invalidateProductCaches(review.productId.toString());
     return res.status(200).json(new apiResponse(200, review, 'Review updated successfully'));
 });
 
@@ -146,6 +150,9 @@ export const getReviewsForProduct = asyncHandler(async (req, res) => {
 
         if (!product)
             throw new apiError(404, "The product you are looking for does not exists")
+        const cacheKey = makeCacheKey('reviews', `product:${prodId}`);
+        const cached = await getCache(cacheKey);
+        if (cached) return res.status(200).json(new apiResponse(200, cached, "Reviews fetched Successfully"));
 
         const reviews = await Review.find({productId: product._id})
             .populate('productId', 'title')
@@ -154,6 +161,7 @@ export const getReviewsForProduct = asyncHandler(async (req, res) => {
         if (!reviews || reviews.length === 0)
             throw new apiError(404, "This product have no reviews")
 
+        await setCache(cacheKey, reviews, CacheTTL.medium);
         return res.status(200).json(new apiResponse(200, reviews, "Reviews fetched Successfully"))
 
 

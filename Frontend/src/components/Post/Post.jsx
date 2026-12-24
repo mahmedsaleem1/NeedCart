@@ -11,6 +11,7 @@ import SendOffer from './SendOffer';
 import OfferCard from './OfferCard';
 import Navbar from '../misc/Navbar';
 import Footer from '../misc/Footer';
+import { getPageCache, setPageCache } from '../../utils/pageCache';
 
 export default function Post() {
   const { postId } = useParams();
@@ -64,8 +65,22 @@ export default function Post() {
   }, [postId]);
 
   const fetchPostData = async () => {
+    const pageKey = `post:${postId}`;
+    const cachedPage = getPageCache(pageKey);
+    if (cachedPage) {
+      setPost(cachedPage.post || null);
+      setComments(cachedPage.comments || []);
+      setLikes(cachedPage.likes || []);
+      setOffers(cachedPage.offers || []);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
+      let loadedComments = [];
+      let loadedLikes = [];
+      let loadedOffers = [];
       const token = auth.currentUser ? await auth.currentUser.getIdToken() : '';
       
       // Fetch post details
@@ -90,6 +105,7 @@ export default function Post() {
         const commentsArray = Array.isArray(commentsData.message) 
           ? commentsData.message 
           : (Array.isArray(commentsData.data) ? commentsData.data : []);
+        loadedComments = commentsArray;
         setComments(commentsArray);
       }
 
@@ -103,6 +119,7 @@ export default function Post() {
         const likesArray = Array.isArray(likesData.message) 
           ? likesData.message 
           : (Array.isArray(likesData.data) ? likesData.data : []);
+        loadedLikes = likesArray;
         setLikes(likesArray);
       }
 
@@ -116,8 +133,15 @@ export default function Post() {
         const offersArray = Array.isArray(offersData.message) 
           ? offersData.message 
           : (Array.isArray(offersData.data) ? offersData.data : []);
+        loadedOffers = offersArray;
         setOffers(offersArray);
       }
+      setPageCache(pageKey, {
+        post: postObj,
+        comments: loadedComments,
+        likes: loadedLikes,
+        offers: loadedOffers
+      });
 
     } catch (err) {
       setError(err.message);
