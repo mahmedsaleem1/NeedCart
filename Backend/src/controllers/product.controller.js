@@ -73,8 +73,11 @@ export const removeProduct = asyncHandler(async (req, res) => {
 
         const productId = req.params.prodId;
         const product = await Product.findById(productId);
+        if (!product) {
+            throw new apiError(404, 'Product not found');
+        }
         
-        if (seller._id.toString() != product.sellerId.toString()) {
+        if (seller._id.toString() !== product.sellerId.toString()) {
             throw new apiError(403, 'You are not authorized to delete this product');
         }
 
@@ -87,17 +90,117 @@ export const removeProduct = asyncHandler(async (req, res) => {
     }
 });
 
-export const getAllProducts = asyncHandler(async (req, res) => {
-    try {
-        const products = await Product.find();
-
-        if (!products) {
-            throw new apiError(404, 'No products found');
-        }
-        return res.status(200).json(new apiResponse(200, products, 'Products fetched successfully'));
-    } catch (error) {
-        throw new apiError(error.statusCode, error.message);
+export const getMyProducts = asyncHandler(async (req, res) => {
+    const seller = await Seller.findOne({ firebaseUID: req.user.uid });
+    if (!seller) {
+        throw new apiError(404, 'You must be logged in as a seller to view your products');
     }
+
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 12));
+    const query = { sellerId: seller._id };
+    const [products, total] = await Promise.all([
+        Product.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+        Product.countDocuments(query)
+    ]);
+
+    return res.status(200).json(new apiResponse(200, { products, total, page, limit }, 'Your products fetched successfully'));
+});
+
+export const getAllProducts = asyncHandler(async (req, res) => {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 12));
+    const query = {};
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+    const category = typeof req.query.category === 'string' ? req.query.category : '';
+
+    if (search) {
+        const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        query.$or = [
+            { title: { $regex: escapedSearch, $options: 'i' } },
+            { description: { $regex: escapedSearch, $options: 'i' } }
+        ];
+    }
+
+    if (category && category !== 'all') {
+        const categories = ['Electronics', 'Clothing', 'Books', 'Home', 'Beauty', 'Sports', 'Toys', 'Others'];
+        if (!categories.includes(category)) throw new apiError(400, 'Invalid product category');
+        query.category = category;
+    }
+    if (req.query.inStock === 'true') query.availableStock = { $gt: 0 };
+    if (req.query.inStock === 'false') query.availableStock = 0;
+
+    const minPrice = req.query.minPrice === undefined ? undefined : Number(req.query.minPrice);
+    const maxPrice = req.query.maxPrice === undefined ? undefined : Number(req.query.maxPrice);
+    if (minPrice !== undefined && (!Number.isFinite(minPrice) || minPrice < 0)) {
+        throw new apiError(400, 'minPrice must be a non-negative number');
+    }
+    if (maxPrice !== undefined && (!Number.isFinite(maxPrice) || maxPrice < 0)) {
+        throw new apiError(400, 'maxPrice must be a non-negative number');
+    }
+    if (minPrice !== undefined || maxPrice !== undefined) {
+        query.price = {};
+        if (minPrice !== undefined) query.price.$gte = minPrice;
+        if (maxPrice !== undefined) query.price.$lte = maxPrice;
+    }
+
+    const [products, total] = await Promise.all([
+        Product.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+        Product.countDocuments(query)
+    ]);
+    return res.status(200).json(new apiResponse(200, { products, total, page, limit }, 'Products fetched successfully'));
+});
+
+export const updateProduct = asyncHandler(async (req, res) => {
+    const seller = await Seller.findOne({ firebaseUID: req.user.uid });
+    if (!seller) {
+        throw new apiError(404, 'You must be logged in as a seller to update a product');
+    }
+    if (!seller.is_verified) {
+        throw new apiError(403, 'Your seller account is not verified');
+    }
+
+    const product = await Product.findOne({ _id: req.params.prodId, sellerId: seller._id });
+    if (!product) {
+        throw new apiError(404, 'Product not found or you are not authorized to update it');
+    }
+
+    const { title, description, category, price, availableStock } = req.body;
+    if (title !== undefined) {
+        if (typeof title !== 'string' || !title.trim()) throw new apiError(400, 'Title cannot be empty');
+        product.title = title.trim();
+    }
+    if (description !== undefined) {
+        if (typeof description !== 'string' || !description.trim()) throw new apiError(400, 'Description cannot be empty');
+        product.description = description.trim();
+    }
+    if (category !== undefined) {
+        const categories = ['Electronics', 'Clothing', 'Books', 'Home', 'Beauty', 'Sports', 'Toys', 'Others'];
+        if (!categories.includes(category)) throw new apiError(400, 'Invalid product category');
+        product.category = category;
+    }
+    if (price !== undefined) {
+        const parsedPrice = Number(price);
+        if (!Number.isFinite(parsedPrice) || parsedPrice < 0) throw new apiError(400, 'Price must be a non-negative number');
+        product.price = parsedPrice;
+    }
+    if (availableStock !== undefined) {
+        const parsedStock = Number(availableStock);
+        if (!Number.isInteger(parsedStock) || parsedStock < 0) throw new apiError(400, 'Stock must be a non-negative integer');
+        product.availableStock = parsedStock;
+    }
+    if (req.file?.path) {
+        try {
+            const imageUrl = await uploadImage(req.file.path);
+            if (!imageUrl) throw new apiError(500, 'Image upload failed');
+            product.image = imageUrl;
+        } finally {
+            if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+        }
+    }
+
+    await product.save();
+    return res.status(200).json(new apiResponse(200, product, 'Product updated successfully'));
 });
 
 export const getProductById = asyncHandler(async (req, res) => {

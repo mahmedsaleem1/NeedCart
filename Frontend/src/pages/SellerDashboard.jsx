@@ -91,6 +91,12 @@ export default function SellerDashboard() {
                   <Plus className="w-5 h-5" />
                   Add Product
                 </button>
+                <button
+                  onClick={() => navigate("/seller/offers")}
+                  className="flex items-center gap-2 px-6 py-3 bg-white dark:bg-gray-800 text-emerald-600 dark:text-emerald-500 font-semibold rounded-xl border-2 border-emerald-600 dark:border-emerald-500 hover:bg-emerald-600 hover:text-white transition-all duration-300 shadow-lg"
+                >
+                  My Offers
+                </button>
               </div>
             </div>
           </motion.div>

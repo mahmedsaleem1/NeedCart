@@ -20,7 +20,7 @@ const escrowPayoutSchema = new Schema({
   },
   escrowStatus: {
     type: String,
-    enum: ['held', 'released'], // 'held' = funds with admin, 'released' = sent to seller
+    enum: ['held', 'released', 'cancelled'],
     default: 'held'
   },
   releasedAt: {

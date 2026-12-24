@@ -11,7 +11,8 @@ import {
   LogOut,
   Menu,
   X,
-  TrendingUp
+  TrendingUp,
+  LifeBuoy
 } from 'lucide-react';
 import { auth } from '../../config/firebase/firebase';
 
@@ -38,6 +39,7 @@ const AdminLayout = () => {
     { path: '/admin/payments', icon: DollarSign, label: 'Payments' },
     { path: '/admin/analytics', icon: TrendingUp, label: 'Analytics' },
     { path: '/admin/transactions', icon: FileText, label: 'Transactions' },
+    { path: '/admin/support', icon: LifeBuoy, label: 'Cases & Support' },
   ];
 
   return (

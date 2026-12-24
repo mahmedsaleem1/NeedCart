@@ -21,6 +21,16 @@ const transactionSchema = new Schema({
     ref: 'Offer',
     default: null
   },
+  checkoutId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Checkout',
+    default: null,
+    index: true
+  },
+  stripePaymentIntentId: {
+    type: String,
+    default: null
+  },
   totalPrice: {
     type: Number,
     required: true,
@@ -28,7 +38,7 @@ const transactionSchema = new Schema({
   },
   paymentStatus: {
     type: String,
-    enum: ['pending', 'paid', 'failed'],
+    enum: ['pending', 'paid', 'failed', 'partially_refunded', 'refunded'],
     default: 'pending',
   },
   paymentMethod: {

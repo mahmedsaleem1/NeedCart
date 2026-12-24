@@ -44,7 +44,13 @@ export default function Wishlist() {
       const result = await response.json();
 
       if (response.ok) {
-        setWishlist(result.data || []);
+        const items = Array.isArray(result.data) ? result.data : [];
+        const uniqueItems = new Map();
+        items.forEach((item) => {
+          if (!item?.productId?._id) return;
+          uniqueItems.set(item.productId._id, item);
+        });
+        setWishlist(Array.from(uniqueItems.values()));
       } else {
         // Parse backend error message
         let errorMessage = "Failed to fetch wishlist.";
@@ -57,7 +63,7 @@ export default function Wishlist() {
         }
         setError(errorMessage);
       }
-    } catch (err) {
+    } catch {
       setError("Unable to connect to server. Please check your connection and try again.");
     } finally {
       setLoading(false);
@@ -79,7 +85,9 @@ export default function Wishlist() {
       const result = await response.json();
 
       if (response.ok) {
-        setWishlist(wishlist.filter((item) => item.productId._id !== productId));
+        setWishlist((current) =>
+          current.filter((item) => item.productId?._id !== productId)
+        );
       } else {
         // Parse backend error message
         let errorMessage = "Failed to remove from wishlist.";
@@ -92,7 +100,7 @@ export default function Wishlist() {
         }
         alert(errorMessage);
       }
-    } catch (err) {
+    } catch {
       alert("Failed to remove from wishlist. Please try again.");
     }
   };
@@ -172,7 +180,7 @@ export default function Wishlist() {
             >
               {wishlist.map((item, index) => (
                 <motion.div
-                  key={item._id}
+                  key={item.productId?._id || item._id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.1 }}
@@ -180,10 +188,17 @@ export default function Wishlist() {
                 >
                   {/* Remove Button */}
                   <motion.button
+                    type="button"
+                    aria-label="Remove from wishlist"
+                    title="Remove from wishlist"
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
-                    onClick={() => handleRemoveFromWishlist(item.productId._id)}
-                    className="absolute top-2 right-2 z-10 bg-red-500 text-white p-2 rounded-full shadow-lg hover:bg-red-600 transition-colors"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      handleRemoveFromWishlist(item.productId._id);
+                    }}
+                    className="absolute top-3 right-3 z-30 bg-red-500 text-white p-2.5 rounded-full shadow-lg hover:bg-red-600 transition-colors"
                   >
                     <Trash2 size={18} />
                   </motion.button>

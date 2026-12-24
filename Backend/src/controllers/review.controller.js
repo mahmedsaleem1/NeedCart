@@ -60,6 +60,7 @@ export const createReview = asyncHandler(async (req, res) => {
             rating, 
             comment
         })
+        await review.populate('buyerId', 'firebaseUID displayName');
 
         return res.status(201).json(new apiResponse(201, review, "Review added Successfully"))
 
@@ -100,6 +101,43 @@ export const deleteReview = asyncHandler(async (req, res) => {
     }
 });
 
+export const updateReview = asyncHandler(async (req, res) => {
+    const uid = req.user.uid;
+    const buyer = await Buyer.findOne({ firebaseUID: uid });
+    if (!buyer) throw new apiError(401, 'You must be logged in as a buyer to update a review');
+
+    const review = await Review.findOne({ _id: req.params.revId, buyerId: buyer._id });
+    if (!review) throw new apiError(404, 'Review not found or you are not authorized to update it');
+
+    const order = await Order.findOne({
+        buyerId: buyer._id,
+        productId: review.productId,
+        status: 'delivered'
+    });
+    if (!order) throw new apiError(403, 'A delivered order is required to update this review');
+
+    const { rating, comment } = req.body;
+    if (rating !== undefined) {
+        const parsedRating = Number(rating);
+        if (!Number.isInteger(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+            throw new apiError(400, 'Rating must be an integer from 1 to 5');
+        }
+        review.rating = parsedRating;
+    }
+    if (comment !== undefined) {
+        if (typeof comment !== 'string' || comment.trim().length > 2000) {
+            throw new apiError(400, 'Comment must be a string of 2000 characters or fewer');
+        }
+        review.comment = comment.trim();
+    }
+    if (rating === undefined && comment === undefined) {
+        throw new apiError(400, 'At least one review field must be provided');
+    }
+
+    await review.save();
+    return res.status(200).json(new apiResponse(200, review, 'Review updated successfully'));
+});
+
 export const getReviewsForProduct = asyncHandler(async (req, res) => {
     try {
         const prodId = req.params.prodId
@@ -109,7 +147,9 @@ export const getReviewsForProduct = asyncHandler(async (req, res) => {
         if (!product)
             throw new apiError(404, "The product you are looking for does not exists")
 
-        const reviews = await Review.find({productId: product._id}).populate('productId')
+        const reviews = await Review.find({productId: product._id})
+            .populate('productId', 'title')
+            .populate('buyerId', 'firebaseUID displayName')
 
         if (!reviews || reviews.length === 0)
             throw new apiError(404, "This product have no reviews")

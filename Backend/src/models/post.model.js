@@ -33,4 +33,6 @@ const postSchema = new Schema({
   timestamps : true,
 });
 
+postSchema.index({ status: 1, budget: 1, createdAt: -1 });
+
 export const Post = mongoose.model('Post', postSchema);

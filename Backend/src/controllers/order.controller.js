@@ -2,7 +2,7 @@ import apiError from '../utills/apiError.js';
 import apiResponse from '../utills/apiResponse.js';
 import { asyncHandler } from '../utills/asyncHandler.js';
 import { Buyer, Seller, Post, Product, Order, Transaction, Offer } from '../models/index.js';
-import {createEscrowPayout_INTERNAL} from './admin.controller.js';
+import { createEscrowPayoutForOrder } from '../services/escrow.service.js';
 import {
 	sendOrderPlacedEmailToBuyer,
 	sendNewOrderEmailToSeller,
@@ -100,7 +100,7 @@ export const createOrder_INTERNAL = async (uid, transactionId, address, quantity
 
 		const order = await Order.create(orderPayload);
 
-		const escrow = await createEscrowPayout_INTERNAL(order);
+		const escrow = await createEscrowPayoutForOrder(order);
 
 		// Send email notifications
 		try {

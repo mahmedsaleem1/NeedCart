@@ -78,13 +78,22 @@ export const wishlistOfLoggedInBuyer = asyncHandler(async (req, res) => {
             throw new apiError(402, "You must be Logged in as a Buyer to See Wishlist")
         }
 
-        const wishlist = await Wishlist.find({buyerId: buyer._id}).populate('productId');
-        if(!wishlist) {
-            throw new apiError(401, "Your Wishlist is Empty")
+        const wishlist = await Wishlist.find({ buyerId: buyer._id })
+            .populate('productId')
+            .sort({ createdAt: -1 });
+
+        const uniqueWishlist = [];
+        const seenProductIds = new Set();
+        for (const item of wishlist) {
+            if (!item.productId) continue;
+            const productId = item.productId._id.toString();
+            if (seenProductIds.has(productId)) continue;
+            seenProductIds.add(productId);
+            uniqueWishlist.push(item);
         }
 
         return res.status(200)
-                    .json(new apiResponse(200, wishlist, "Wishlist fetched successfully"));
+                    .json(new apiResponse(200, uniqueWishlist, "Wishlist fetched successfully"));
     } catch (error) {
         throw new apiError(error.statusCode, error.message);
     }

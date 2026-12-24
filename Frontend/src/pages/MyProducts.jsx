@@ -34,23 +34,14 @@ export default function MyProducts() {
       setLoading(true);
       const token = await auth.currentUser.getIdToken();
 
-      // Fetch all products
       const response = await fetch(
-        `${import.meta.env.VITE_URL}/product/all`
+        `${import.meta.env.VITE_URL}/product/mine`,
+        { headers: { Authorization: `Bearer ${token}` } }
       );
       const result = await response.json();
 
       if (response.ok) {
-        // Get seller's UID
-        const sellerUID = auth.currentUser.uid;
-
-        // Get all products
-        const allProducts = result.data || [];
-        
-        // Filter products by checking if current user is seller
-        // Note: This is a temporary solution. Ideally, backend should have a route
-        // to fetch products by seller ID
-        setProducts(allProducts);
+        setProducts(result.data?.products || []);
       } else {
         // Parse backend error message
         let errorMessage = "Failed to fetch products.";
@@ -217,6 +208,15 @@ export default function MyProducts() {
                       title="View Product"
                     >
                       <Eye size={18} />
+                    </motion.button>
+                    <motion.button
+                      whileHover={{ scale: 1.1 }}
+                      whileTap={{ scale: 0.9 }}
+                      onClick={() => navigate(`/edit-product/${product._id}`)}
+                      className="bg-blue-600 text-white p-2 rounded-full shadow-lg hover:bg-blue-700 transition-colors"
+                      title="Edit Product"
+                    >
+                      <Edit size={18} />
                     </motion.button>
                     <motion.button
                       whileHover={{ scale: 1.1 }}

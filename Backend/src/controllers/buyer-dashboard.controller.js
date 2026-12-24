@@ -56,7 +56,7 @@ export const getBuyerOrders = asyncHandler(async (req, res) => {
 
   const orders = await Order.find(query)
     .populate('sellerId', 'email firebaseUID')
-    .populate('productId', 'name images price')
+    .populate('productId', 'title description image price')
     .populate('postId', 'title description budget')
     .populate('transactionId', 'totalPrice status')
     .sort({ createdAt: -1 });
@@ -180,7 +180,7 @@ export const getPostWithOffers = asyncHandler(async (req, res) => {
   }
 
   const offers = await Offer.find({ postId: post._id })
-    .populate('sellerId', 'email firebaseUID')
+    .populate('senderId', 'email displayName')
     .sort({ createdAt: -1 });
 
   return res

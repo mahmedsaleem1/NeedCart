@@ -16,9 +16,13 @@ import {
   sellerDashboardRouter,
   buyerDashboardRouter,
   orderRouter,
-  chatbotRouter
+  chatbotRouter,
+  cartRouter,
+  profileRouter,
+  supportRouter
 } from './routes/index.js';
 import bodyParser from 'body-parser';
+import { stripeWebhook } from './controllers/payment.controller.js';
 
 const app = express();
 
@@ -26,6 +30,7 @@ app.use(cors({
   origin: ['http://localhost:8000', 'http://localhost:5173', 'https://need-cart.vercel.app'],
   credentials: true
 }))
+app.post('/payment/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(bodyParser.urlencoded({ extended: true }));
@@ -51,6 +56,9 @@ app.use('/seller-dashboard', sellerDashboardRouter)
 app.use('/buyer-dashboard', buyerDashboardRouter)
 app.use('/order', orderRouter)
 app.use('/chatbot', chatbotRouter)
+app.use('/cart', cartRouter)
+app.use('/profile', profileRouter)
+app.use('/support', supportRouter)
 
 // Error handling middleware - must be after all routes
 app.use((err, req, res, next) => {

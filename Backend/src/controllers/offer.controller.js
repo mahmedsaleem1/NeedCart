@@ -22,19 +22,19 @@ export const createOffer = asyncHandler(async (req, res) => {
         throw new apiError(400, 'Cannot create offer for closed post');
     }
 
-    if (!amount) {
-        throw new apiError(400, 'Amount is required');
-    }
-
     if (!sender) {
         throw new apiError(400, 'You must be logged in to make an offer');
+    }
+    const parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+        throw new apiError(400, 'Offer amount must be greater than zero');
     }
 
     try {
         const offer = await Offer.create({
             postId,
             senderId: sender._id,
-            amount
+            amount: parsedAmount
         });
         if (offer) {
             return res
@@ -66,23 +66,77 @@ export const getAllOffers = asyncHandler(async (req, res) => {
     }
 });
 
+export const getMyOffers = asyncHandler(async (req, res) => {
+    const seller = await Seller.findOne({ firebaseUID: req.user.uid });
+    if (!seller) throw new apiError(404, 'You must be logged in as a seller to view your offers');
+
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
+    const query = { senderId: seller._id };
+    if (['pending', 'accepted', 'rejected', 'withdrawn'].includes(req.query.status)) query.status = req.query.status;
+
+    const [offers, total] = await Promise.all([
+        Offer.find(query).populate('postId', 'title description budget status image')
+            .sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+        Offer.countDocuments(query)
+    ]);
+    return res.status(200).json(new apiResponse(200, { offers, total, page, limit }, 'Your offers fetched successfully'));
+});
+
+export const updateMyOffer = asyncHandler(async (req, res) => {
+    const seller = await Seller.findOne({ firebaseUID: req.user.uid });
+    if (!seller) throw new apiError(404, 'You must be logged in as a seller to update an offer');
+
+    const offer = await Offer.findOne({ _id: req.params.offerId, senderId: seller._id });
+    if (!offer) throw new apiError(404, 'Offer not found or you are not authorized to update it');
+    const post = await Post.findById(offer.postId);
+    if (!post || post.status !== 'open' || offer.status !== 'pending') {
+        throw new apiError(409, 'Only pending offers on open posts can be updated');
+    }
+
+    const amount = Number(req.body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new apiError(400, 'Offer amount must be greater than zero');
+    offer.amount = amount;
+    await offer.save();
+    return res.status(200).json(new apiResponse(200, offer, 'Offer updated successfully'));
+});
+
+export const withdrawMyOffer = asyncHandler(async (req, res) => {
+    const seller = await Seller.findOne({ firebaseUID: req.user.uid });
+    if (!seller) throw new apiError(404, 'You must be logged in as a seller to withdraw an offer');
+
+    const offer = await Offer.findOne({ _id: req.params.offerId, senderId: seller._id });
+    if (!offer) throw new apiError(404, 'Offer not found or you are not authorized to withdraw it');
+    if (offer.status !== 'pending') throw new apiError(409, 'Only pending offers can be withdrawn');
+
+    offer.status = 'withdrawn';
+    await offer.save();
+    return res.status(200).json(new apiResponse(200, offer, 'Offer withdrawn successfully'));
+});
+
 export const acceptOffer = asyncHandler(async (req, res) => {
     const offerId = req.params.offerId;
 
     const offer = await Offer.findOne({
         _id: offerId,
     });
+    if (!offer) throw new apiError(404, 'Offer not found');
     const postId = offer.postId;
     const post = await Post.findOne({
         _id: postId,
     });
+    if (!post) throw new apiError(404, 'Post not found');
 
     const uid = req.user.uid;
     const buyer = await Buyer.findOne({ firebaseUID: uid  });
+    if (!buyer) throw new apiError(403, 'Only buyers can accept offers');
     const buyerId = post.buyerId;
 
     if (buyerId.toString() !== buyer._id.toString()) {
         throw new apiError(403, 'You are not authorized to accept this offer');
+    }
+    if (post.status !== 'open' || offer.status !== 'pending') {
+        throw new apiError(409, 'Only pending offers on open posts can be accepted');
     }
 
     try {
@@ -113,18 +167,22 @@ export const rejectOffer = asyncHandler(async (req, res) => {
     const offer = await Offer.findOne({
         _id: offerId,
     });
+    if (!offer) throw new apiError(404, 'Offer not found');
     const postId = offer.postId;
     const post = await Post.findOne({
         _id: postId,
     });
+    if (!post) throw new apiError(404, 'Post not found');
 
     const uid = req.user.uid;
     const buyer = await Buyer.findOne({ firebaseUID: uid  });
+    if (!buyer) throw new apiError(403, 'Only buyers can reject offers');
     const buyerId = post.buyerId;
 
     if (buyerId.toString() !== buyer._id.toString()) {
         throw new apiError(403, 'You are not authorized to reject this offer');
     }
+    if (offer.status !== 'pending') throw new apiError(409, 'Only pending offers can be rejected');
 
     try {
         const rejectedOffer = await Offer.updateOne(

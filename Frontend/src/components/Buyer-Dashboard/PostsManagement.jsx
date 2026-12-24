@@ -131,7 +131,14 @@ export default function PostsManagement({ posts, loading, onUpdateStatus, onDele
                     className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 z-10"
                   >
                     <button
-                      onClick={() => navigate(`/posts/${post._id}`)}
+                      onClick={() => navigate(`/edit-post/${post._id}`)}
+                      className="w-full px-4 py-3 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 transition-colors"
+                    >
+                      <Edit className="w-4 h-4" />
+                      Edit Post
+                    </button>
+                    <button
+                      onClick={() => navigate(`/post/${post._id}`)}
                       className="w-full px-4 py-3 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 transition-colors"
                     >
                       <Eye className="w-4 h-4" />
@@ -191,7 +198,7 @@ export default function PostsManagement({ posts, loading, onUpdateStatus, onDele
             {/* Quick Actions */}
             <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700 flex gap-2">
               <button
-                onClick={() => navigate(`/posts/${post._id}`)}
+                onClick={() => navigate(`/post/${post._id}`)}
                 className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm font-medium"
               >
                 View Details

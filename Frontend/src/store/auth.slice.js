@@ -24,6 +24,7 @@ const authSlice = createSlice({
       state.user = null;
       state.loading = false;
       state.isAuthenticated = false;
+      state.role = null;
     },
   },
 });

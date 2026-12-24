@@ -9,9 +9,7 @@ export const verifyFirebaseToken = async (req, res, next) => {
     return next(new apiError(401, "No token provided"));
   }
   
-  const idToken = authHeader.split(" ")[1];  
-  console.log(idToken);
-  
+  const idToken = authHeader.split(" ")[1];    
 
   try {
     const decoded = await admin.auth().verifyIdToken(idToken);
